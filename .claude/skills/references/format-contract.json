@@ -1,0 +1,480 @@
+{
+  "meta": {
+    "name": "QA pipeline format contract",
+    "version": "0.1.0",
+    "status": "scaffold",
+    "readme": "format-contract.README.md",
+    "boundary": "Mechanical only — structure, counts, IDs, status vocabulary, chain integrity. No semantic judgment (that stays with the LLM and coverage-critic).",
+    "built_from": "pipe rules (output-template.md + *-rules.md + status-routing.md per skill); examples are fixtures only",
+    "naming": "clean skill names, no folder number or version prefix",
+    "pipeline_order": [
+      "jira-task-context",
+      "requirements-grooming",
+      "qa-checklist",
+      "qa-test-cases",
+      "pr-summary",
+      "code-review",
+      "backend-testing",
+      "web-testing",
+      "final-report",
+      "defect-analysis",
+      "coverage-critic"
+    ]
+  },
+
+  "globals": {
+    "id_grammars": {
+      "REQ": "^REQ-\\d+(\\.\\d+)*$",
+      "TC": "^TC-REQ-\\d+(\\.\\d+)+$",
+      "D": "^D-\\d+$"
+    },
+    "surface_tags": ["[UI]", "[API]", "[DB]", "[Payment]", "[Logs]"],
+    "backend_surface_tags": ["[API]", "[DB]", "[Payment]", "[Logs]"],
+    "web_surface_tags": ["[UI]"],
+    "status_vocab": {
+      "code-review": ["PASS", "FAIL", "RUNTIME", "N/A", "Blocker"],
+      "code-review_combinations": ["FAIL + RUNTIME", "N/A + RUNTIME"],
+      "runtime": ["PASS", "FAIL", "FAIL CONFIRMED", "FAIL REJECTED", "N/A CONFIRMED", "N/A REJECTED", "BLOCKED", "NEED BROWSER"],
+      "defect": ["FAIL CONFIRMED", "FAIL REJECTED", "BLOCKED"],
+      "critic_verdict": ["CONFIRMED", "REJECTED", "UNVERIFIED", "NOT EXECUTED"],
+      "critic_coverage": ["FULL", "PARTIAL", "GAP", "UNVERIFIED"],
+      "critic_audit_result": ["PASS", "FAIL", "INCOMPLETE"]
+    },
+    "status_rules": {
+      "code_review_fail_na_carry_runtime": "code-review FAIL and N/A always carry the RUNTIME trigger (FAIL + RUNTIME / N/A + RUNTIME); a bare FAIL or N/A in code-review Results is illegal",
+      "blocker_vs_blocked": "code-review uses Blocker (mixed case); runtime uses BLOCKED (all caps); never interchange",
+      "runtime_mapping": "FAIL + RUNTIME -> {FAIL CONFIRMED, FAIL REJECTED, BLOCKED}; N/A + RUNTIME -> {N/A CONFIRMED, N/A REJECTED, BLOCKED}"
+    },
+    "conventions": {
+      "date_format": "^\\d{4}-\\d{2}-\\d{2}$",
+      "dates_identical_across_run": false,
+      "empty_sections_omitted": true,
+      "single_h1": true,
+      "no_duplicate_section_headers": true,
+      "table_rows_match_header_width": true,
+      "card_heading_style": "plain",
+      "language": "texts and headers Ukrainian; status tokens English"
+    },
+    "placeholders": {
+      "leak_pattern": "<[^>\\n]+>",
+      "identifier_tokens_example_exempt": ["<PROJECT_KEY>", "<ISSUEKEY>", "<RESULTS_PATH>", "<JIRA_CONNECTOR>", "<URL Git-провайдера твого інстансу>", "<test-id>", "<автор>"],
+      "note": "every <...> token is a leak in a real run; in example fixtures the identifier tokens above are intentional template markers and are exempt. RESOLVED: variant A (modes example/real), neutral for any ticket key."
+    },
+    "severity": {
+      "FAIL": "contract violation; exit code 1",
+      "WARN": "suspicious but may be intentional (descoped numbering gap, marker not propagated); does not change exit code",
+      "INFO": "informational (counts, run stats)"
+    }
+  },
+
+  "artifacts": {
+    "jira-task-context": {
+      "file_suffix": "context",
+      "stage_index": 2,
+      "status_vocab": null,
+      "ids_produced": null,
+      "required_sections": ["## Мета:", "## Межі:", "## Вимоги:"],
+      "conditional_sections": [
+        {"heading": "## Додаткові вимоги:", "appears_when": "є вимоги з коментарів поза основними"},
+        {"heading": "## Вкладення:", "appears_when": "є вкладення"},
+        {"heading": "## Прилінковані тікети:", "appears_when": "є прилінковані тікети"},
+        {"heading": "## Помічені розбіжності:", "appears_when": "є розбіжності між джерелами"}
+      ],
+      "section_order": ["## Мета:", "## Межі:", "## Вимоги:", "## Додаткові вимоги:", "## Вкладення:", "## Прилінковані тікети:", "## Помічені розбіжності:"],
+      "tables": [],
+      "cards": null,
+      "counts": [],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "scope_block_present", "rule": "у «Межі» є пункт «Поза межами задачі:» — авторитетне джерело scope для всього пайпу", "severity": "FAIL"}
+      ],
+      "notes": "Перший артефакт; вимоги ще не нумеровані. Шапка: Тікет, Тип, Згенеровано."
+    },
+    "requirements-grooming": {
+      "file_suffix": "requirements",
+      "stage_index": 3,
+      "status_vocab": null,
+      "ids_produced": "REQ",
+      "required_sections": ["## Мета:", "## Межі:", "## Вимоги:", "## Підсумок знахідок:"],
+      "conditional_sections": [
+        {"heading": "### Деталі:", "appears_when": "є знахідки (інакше «Знахідок немає», без таблиці Деталі)"}
+      ],
+      "section_order": ["## Мета:", "## Межі:", "## Вимоги:", "## Підсумок знахідок:", "### Деталі:"],
+      "enums": {
+        "Категорія": ["Питання", "Протиріччя", "Потенційні баги", "Непокриті вимоги", "Ризики"]
+      },
+      "tables": [
+        {"in_section": "## Підсумок знахідок:", "columns": ["Категорія", "Знайдено", "Вирішено", "Неузгоджено", "Видалено"], "id_column": null, "status_column": null, "surface_column": null},
+        {"in_section": "### Деталі:", "columns": ["REQ", "Категорія", "Суть", "Поза тікетом", "Слід джерела"], "id_column": "REQ", "status_column": null, "surface_column": null}
+      ],
+      "cards": null,
+      "counts": [
+        {"id": "req_summary_row_consistency", "rule": "кожен категорійний рядок: Вирішено+Неузгоджено+Видалено = Знайдено", "derive": true},
+        {"id": "req_summary_total", "rule": "рядок «Всього» = сума категорійних рядків поколонково", "derive": true},
+        {"id": "req_impact_outside", "rule": "«Вплив поза тікетом» = к-сть рядків Деталі з «Поза тікетом = так»; перелічені REQ-ID збігаються", "derive": true}
+      ],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "req_id_grammar", "rule": "REQ-ID за граматикою; суцільна нумерація top-level; підвимоги послідовні в межах батька; видалені (REQ = «—») не перенумеровують решту", "severity": "FAIL"},
+        {"id": "req_category_enum", "rule": "колонка «Категорія» лише зі значень enums.Категорія", "severity": "FAIL"},
+        {"id": "req_marker_has_finding", "rule": "кожна вимога з «⚠ неузгоджено» має знахідку в Деталі", "severity": "WARN"}
+      ],
+      "notes": "Шапка: Тікет, Контекст, Згенеровано. «Слід джерела» лише для лінкованого тікета."
+    },
+    "qa-checklist": {
+      "file_suffix": "checklist",
+      "stage_index": 4,
+      "status_vocab": null,
+      "ids_produced": null,
+      "uses_ids": "REQ",
+      "required_sections": ["## Підсумок покриття:"],
+      "conditional_sections": [
+        {"heading": "## Прямо покрито:", "appears_when": "є вимоги цього стану"},
+        {"heading": "## Покрито через:", "appears_when": "є вимоги цього стану"},
+        {"heading": "## Частково покрито:", "appears_when": "є вимоги цього стану"},
+        {"heading": "## Не покрито:", "appears_when": "є вимоги цього стану"},
+        {"heading": "### Потребують уваги:", "appears_when": "є вимоги Частково/Не покрито/неузгоджені"}
+      ],
+      "section_order": ["## Прямо покрито:", "## Покрито через:", "## Частково покрито:", "## Не покрито:", "## Підсумок покриття:", "### Потребують уваги:"],
+      "enums": {
+        "Стан_Підсумок_покриття": ["Прямо покрито", "Покрито через", "Частково покрито", "Не покрито", "Усього вимог"]
+      },
+      "tables": [
+        {"in_section": "## Підсумок покриття:", "columns": ["Стан", "Вимог"], "id_column": null, "status_column": null, "surface_column": null},
+        {"in_section": "### Потребують уваги:", "columns": ["REQ", "Стан", "Причина"], "id_column": "REQ", "status_column": "Стан", "surface_column": null}
+      ],
+      "cards": null,
+      "counts": [
+        {"id": "checklist_coverage_sum", "rule": "сума 4 бакетів = «Усього вимог»", "derive": true},
+        {"id": "checklist_items_total", "rule": "«Усього пунктів чекліста» = фактична к-сть пунктів [ ]", "derive": true}
+      ],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "checklist_item_id_grammar", "rule": "пункти [ ] посилаються на REQ-ID за граматикою", "severity": "FAIL"},
+        {"id": "checklist_scope_reason", "rule": "«Не покрито»/«поза межами» валідне лише коли сама вимога названа в «Поза межами задачі» з джерелом (а не її тригер)", "severity": "WARN"}
+      ],
+      "notes": "Шапка: Тікет, Вимоги, Згенеровано. REQ-ID не створює — бере з requirements."
+    },
+    "qa-test-cases": {
+      "file_suffix": "test-cases",
+      "stage_index": 5,
+      "status_vocab": null,
+      "ids_produced": "TC",
+      "uses_ids": "REQ",
+      "required_sections": ["## Підсумок тест-кейсів:"],
+      "conditional_sections": [
+        {"heading": "## Структурні пункти:", "appears_when": "є структурні пункти без власного TC"}
+      ],
+      "section_order": [],
+      "dynamic_sections": "заголовки «## REQ-N» динамічні за набором вимог; під ними «### REQ-N.M» (пункт) і «#### TC-REQ-…» (тест-кейс)",
+      "tables": [
+        {"in_section": "data-set", "columns": ["Набір", "Пункт", "Клас / межа / правило", "Вхідні дані", "Очікуваний результат"], "id_column": "Пункт", "status_column": null, "surface_column": null, "note": "таблиця наборів data-driven TC; «Пункт» мапить набір на REQ-ID"}
+      ],
+      "cards": null,
+      "counts": [
+        {"id": "tc_summary_total", "rule": "власні TC + додатково покриті + структурні = «Усього пунктів чекліста»", "derive": true},
+        {"id": "tc_additional_both_sources", "rule": "«додатково покрито» = унікальні REQ-ID понад основний пункт TC, з обох джерел: маркери «#### Додатково покриває:» + колонка «Пункт» наборів data-driven TC", "derive": true}
+      ],
+      "self_report_blocks": ["## Підсумок тест-кейсів:"],
+      "checks": [
+        {"id": "tc_id_grammar", "rule": "кожен TC за граматикою TC; унікальні; посилаються на наявні REQ", "severity": "FAIL"},
+        {"id": "tc_primary_coverage", "rule": "кожна поведінкова REQ-N.M має primary TC; структурний пункт без TC лише в «Структурні пункти»", "severity": "FAIL"},
+        {"id": "tc_surface_tag", "rule": "кожен TC і структурний пункт має рівно один валідний surface-тег", "severity": "FAIL"},
+        {"id": "tc_data_driven_min_sets", "rule": "data-driven TC має ≥2 набори", "severity": "FAIL"}
+      ],
+      "notes": "Структура секцій динамічна. «Підсумок тест-кейсів» — самозвіт; code-review його ігнорує як джерело."
+    },
+    "pr-summary": {
+      "file_suffix": "pr-summary",
+      "stage_index": 6,
+      "status_vocab": null,
+      "ids_produced": null,
+      "required_sections": ["## Змінені файли:"],
+      "conditional_sections": [
+        {"heading": "## Обмеження аналізу:", "appears_when": "є обмеження аналізу (SKIP lock-файлу, недочитані файли тощо)"}
+      ],
+      "section_order": ["## Змінені файли:", "## Обмеження аналізу:"],
+      "tables": [
+        {"in_section": "## Змінені файли:", "columns": ["Файл", "Категорія", "Що змінено"], "id_column": null, "status_column": null, "surface_column": null, "note": "кілька таблиць під ### групами-сутностями"}
+      ],
+      "cards": null,
+      "counts": [
+        {"id": "pr_files_total", "rule": "«Змінених файлів» у шапці = сумарна к-сть рядків усіх таблиць «Змінені файли»", "derive": true}
+      ],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "pr_skip_reason", "rule": "кожен рядок зі «SKIP»/«Не прочитано» має причину", "severity": "WARN"}
+      ],
+      "notes": "Навігаційна карта для code-review; статусів/ID нема. Шапка: Тікет (ISSUEKEY), PR, Бранча, Змінених файлів."
+    },
+    "code-review": {
+      "file_suffix": "code-review",
+      "stage_index": 7,
+      "status_vocab": "code-review",
+      "ids_produced": null,
+      "uses_ids": ["TC", "REQ"],
+      "required_sections": ["## Результати:", "## Знахідки:", "## Підсумки тестування коду:"],
+      "conditional_sections": [
+        {"heading": "## Блокери:", "appears_when": "є пункти зі статусом Blocker"}
+      ],
+      "section_order": ["## Результати:", "## Знахідки:", "## Блокери:", "## Підсумки тестування коду:"],
+      "tables": [
+        {"in_section": "## Результати:", "columns": ["ID", "Назва / пункт", "Статус", "Поверхня", "Доказ у коді"], "id_column": "ID", "status_column": "Статус", "surface_column": "Поверхня", "unique_id": true},
+        {"in_section": "### Підсумок проходження", "columns": ["Статус", "Тест-кейси (TC-REQ)", "Структурні (REQ)", "Усього"], "id_column": null, "status_column": "Статус", "surface_column": null},
+        {"in_section": "### Скільки йде в рантайм за поверхнею:", "columns": ["Поверхня", "Кількість"], "id_column": null, "status_column": null, "surface_column": "Поверхня"}
+      ],
+      "cards": {
+        "in_section": "## Знахідки:",
+        "heading": "### <статус>: <ID> [тег] — <назва>",
+        "order": ["FAIL", "RUNTIME", "N/A"],
+        "cardless_statuses": ["PASS", "Blocker"],
+        "required_fields_by_status": {
+          "FAIL": ["Код", "Очікувано", "Фактично"],
+          "RUNTIME": ["Перевірено по коду", "Чому статичного аналізу недостатньо", "Перевірити в runtime"],
+          "N/A": ["Перевірено по коду", "Підстава"]
+        }
+      },
+      "counts": [
+        {"id": "cr_bucket_sum", "rule": "у «Підсумок проходження» поколонково (TC / Структурні / Усього): PASS+FAIL+RUNTIME+N/A+Blocker = рядок «Усього»; FAIL+RUNTIME→бакет FAIL, N/A+RUNTIME→бакет N/A, чистий RUNTIME→бакет RUNTIME", "derive": true},
+        {"id": "cr_results_match_buckets", "rule": "лічильники підсумку = фактичні рядки таблиці «Результати»", "derive": true},
+        {"id": "cr_surface_sum", "rule": "сума по поверхнях = «Усього» (може перевищувати к-сть рядків через cross-surface підпункти)", "derive": true}
+      ],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "cr_set_equality_with_tc", "rule": "кожен TC і структурний пункт із test-cases присутній у «Результати» рівно один раз (рівність множин, без сиріт/пропусків)", "severity": "FAIL"},
+        {"id": "cr_status_vocab", "rule": "кожен статус зі словника code-review або легального комбо (FAIL + RUNTIME / N/A + RUNTIME)", "severity": "FAIL"},
+        {"id": "cr_fail_na_carry_runtime", "rule": "голий FAIL або N/A без RUNTIME у «Результати» заборонено (правило 7)", "severity": "FAIL"},
+        {"id": "cr_blocker_not_blocked", "rule": "статус пишеться Blocker, не BLOCKED", "severity": "FAIL"},
+        {"id": "cr_surface_tag_each_row", "rule": "кожен рядок має ≥1 валідний surface-тег; відсутній/пошкоджений → Blocker, без fallback на [UI]", "severity": "FAIL"},
+        {"id": "cr_card_per_finding", "rule": "на кожен FAIL/RUNTIME/N/A є картка з полями за статусом; PASS/Blocker без карток; порядок FAIL→RUNTIME→N/A", "severity": "FAIL"}
+      ],
+      "notes": "Шапка: Тікет, Тест-кейси, PR Summary, Код, Згенеровано. Вхід — множина TC+структурних із test-cases."
+    },
+    "backend-testing": {
+      "file_suffix": "backend-testing",
+      "stage_index": 8,
+      "status_vocab": "runtime",
+      "ids_produced": null,
+      "uses_ids": ["TC", "REQ"],
+      "required_sections": ["## Результати:", "## Знахідки:", "## Передано далі:", "## Підсумки backend-тестування:"],
+      "conditional_sections": [],
+      "section_order": ["## Результати:", "## Знахідки:", "## Передано далі:", "## Підсумки backend-тестування:"],
+      "tables": [
+        {"in_section": "## Результати:", "columns": ["ID", "Назва / пункт", "Поверхня", "Результат аспектів (ID [тег]: вхідний → статус)", "Докази"], "id_column": "ID", "status_column": "Результат аспектів (ID [тег]: вхідний → статус)", "surface_column": "Поверхня", "note": "фінальний статус — у частині «→ статус» колонки результату аспектів"},
+        {"in_section": "### Підсумок проходження", "columns": ["Статус", "TC", "Структурні", "Усього"], "id_column": null, "status_column": "Статус", "surface_column": null},
+        {"in_section": "### Покриття за поверхнями:", "columns": ["Поверхня", "Аспектів", "Завершено", "→ web", "→ людині"], "id_column": null, "status_column": null, "surface_column": "Поверхня"}
+      ],
+      "cards": {
+        "in_section": "## Знахідки:",
+        "heading": "### <статус>: <ID> [тег] — <назва>",
+        "required_fields": ["Джерело", "Очікування / набори", "Фактично"]
+      },
+      "counts": [
+        {"id": "be_bucket_sum", "rule": "у «Підсумок проходження» поколонково: сума статус-рядків = «Усього рядків»", "derive": true},
+        {"id": "be_surface_coverage", "rule": "«Покриття за поверхнями»: Аспектів = Завершено + → web + → людині по кожній поверхні", "derive": true}
+      ],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "be_scope_backend_runtime", "rule": "лише аспекти з RUNTIME-тригером і backend-тегами [API]/[DB]/[Payment]/[Logs]; жодного [UI]", "severity": "FAIL"},
+        {"id": "be_status_vocab", "rule": "кожен фінальний статус зі словника runtime", "severity": "FAIL"},
+        {"id": "be_status_mapping", "rule": "легальний мапінг: FAIL + RUNTIME→{FAIL CONFIRMED,FAIL REJECTED,BLOCKED}; N/A + RUNTIME→{N/A CONFIRMED,N/A REJECTED,BLOCKED}", "severity": "FAIL"},
+        {"id": "be_source_not_contradict", "rule": "вхідний статус у колонці результату збігається зі статусом цього аспекта з code-review", "severity": "FAIL"},
+        {"id": "be_surface_preserved", "rule": "surface-тег збережено з code-review без переобчислення", "severity": "FAIL"},
+        {"id": "be_card_fields", "rule": "кожна картка «Знахідки» має поля Джерело / Очікування-набори / Фактично", "severity": "FAIL"}
+      ],
+      "notes": "Шапка: Тікет, Тест-кейси, Code Review, Згенеровано. «Передано далі»: Дефекти / web-testing (NEED BROWSER) / Заблоковано / N/A-сигнали."
+    },
+    "web-testing": {
+      "file_suffix": "web-testing",
+      "stage_index": 9,
+      "status_vocab": "runtime",
+      "ids_produced": null,
+      "uses_ids": ["TC", "REQ"],
+      "required_sections": ["## Результати:", "## Знахідки:", "## Зведення знахідок:", "## Підсумки web-тестування:"],
+      "conditional_sections": [],
+      "section_order": ["## Результати:", "## Знахідки:", "## Зведення знахідок:", "## Підсумки web-тестування:"],
+      "tables": [
+        {"in_section": "## Результати:", "columns": ["ID", "Назва / пункт", "Поверхня", "Результат аспектів (ID [тег]: вхідний → desktop / mobile)", "Докази"], "id_column": "ID", "status_column": "Результат аспектів (ID [тег]: вхідний → desktop / mobile)", "surface_column": "Поверхня", "note": "статус у форматі desktop / mobile усередині колонки результату"},
+        {"in_section": "### Підсумок проходження", "columns": ["Статус", "TC", "Структурні", "Усього"], "id_column": null, "status_column": "Статус", "surface_column": null},
+        {"in_section": "### Покриття за поверхнями:", "columns": ["Поверхня", "Аспектів", "Завершено", "Заблоковано"], "id_column": null, "status_column": null, "surface_column": "Поверхня"},
+        {"in_section": "### Проходження за viewport:", "columns": ["Viewport", "Аспектів", "Пройдено", "Дефекти", "BLOCKED"], "id_column": null, "status_column": null, "surface_column": null}
+      ],
+      "cards": {
+        "in_section": "## Знахідки:",
+        "heading": "### <статус>: <ID> [тег] — <назва>",
+        "required_fields": ["Джерело", "Очікування / набори", "Фактично"]
+      },
+      "counts": [
+        {"id": "web_bucket_sum", "rule": "у «Підсумок проходження» поколонково: сума статус-рядків = «Усього рядків» (рядковий рівень)", "derive": true},
+        {"id": "web_viewport_consistency", "rule": "«Проходження за viewport»: по Desktop/Mobile — Аспектів = Пройдено + Дефекти + BLOCKED; per-viewport BLOCKED може перевищувати рядковий BLOCKED", "derive": true}
+      ],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "web_scope_ui_runtime", "rule": "лише [UI]-аспекти з RUNTIME-тригером + handoff NEED BROWSER з backend", "severity": "FAIL"},
+        {"id": "web_status_vocab", "rule": "кожен статус зі словника runtime; формат desktop / mobile за наявності", "severity": "FAIL"},
+        {"id": "web_need_browser_restored", "rule": "NEED BROWSER відновлено до первинного runtime-тригера з code-review, не трактується як первинний статус", "severity": "FAIL"},
+        {"id": "web_surface_preserved", "rule": "surface-тег збережено; браузерне виконання фіксується як [UI]", "severity": "FAIL"},
+        {"id": "web_card_fields", "rule": "кожна картка «Знахідки» має поля Джерело / Очікування-набори / Фактично", "severity": "FAIL"}
+      ],
+      "notes": "Шапка: Тікет, Тест-кейси, Code Review, Backend Testing, Згенеровано. «Зведення знахідок»: Дефекти / Заблоковано / N/A-сигнали / Спостереження."
+    },
+    "final-report": {
+      "file_suffix": "final-report",
+      "stage_index": 9.1,
+      "status_vocab": null,
+      "ids_produced": null,
+      "uses_ids": ["REQ", "TC", "D"],
+      "aggregator": true,
+      "fully_derivable": true,
+      "required_sections": ["## Покриття вимог:", "## Тест-кейси та структурні пункти:", "## Code Review:"],
+      "conditional_sections": [
+        {"heading": "## Backend Testing:", "appears_when": "backend-testing виконувався"},
+        {"heading": "## Web Testing:", "appears_when": "web-testing виконувався"},
+        {"heading": "## Зафіксовані баги:", "appears_when": "є FAIL / FAIL CONFIRMED баги"},
+        {"heading": "## Блокери / N/A:", "appears_when": "є BLOCKED/Blocker або N/A CONFIRMED"},
+        {"heading": "## Аналіз дефектів:", "appears_when": "defect-analysis виконувався"}
+      ],
+      "section_order": ["## Покриття вимог:", "## Тест-кейси та структурні пункти:", "## Code Review:", "## Backend Testing:", "## Web Testing:", "## Зафіксовані баги:", "## Блокери / N/A:", "## Аналіз дефектів:"],
+      "tables": [
+        {"in_section": "## Покриття вимог:", "columns": ["REQ", "Стан", "Причина (за джерелом)"], "id_column": "REQ", "status_column": "Стан", "surface_column": null},
+        {"in_section": "## Code Review:", "columns": ["ID", "Назва", "Статус"], "id_column": "ID", "status_column": "Статус", "surface_column": null},
+        {"in_section": "## Backend Testing:", "columns": ["ID", "Назва", "Статус"], "id_column": "ID", "status_column": "Статус", "surface_column": null},
+        {"in_section": "## Web Testing:", "columns": ["ID", "Назва", "Статус (desktop / mobile)"], "id_column": "ID", "status_column": "Статус (desktop / mobile)", "surface_column": null},
+        {"in_section": "## Зафіксовані баги:", "columns": ["№", "ID / аспект", "До чого відноситься", "Назва", "Де зафіксовано"], "id_column": "ID / аспект", "status_column": null, "surface_column": null},
+        {"in_section": "## Блокери / N/A: :: блокери", "columns": ["ID / аспект", "Поверхня", "Причина", "Джерело"], "id_column": "ID / аспект", "status_column": null, "surface_column": "Поверхня"},
+        {"in_section": "## Блокери / N/A: :: N/A-сигнали", "columns": ["ID / аспект", "Поверхня", "Стан", "Суть", "Джерело"], "id_column": "ID / аспект", "status_column": "Стан", "surface_column": "Поверхня"},
+        {"in_section": "## Аналіз дефектів:", "columns": ["D-ID", "ID / аспект [тег]", "Знахідка", "Вердикт", "Шар / Природа", "Root cause"], "id_column": "D-ID", "status_column": "Вердикт", "surface_column": null, "unique_id": true}
+      ],
+      "cards": null,
+      "counts": [
+        {"id": "fr_defects_summary", "rule": "§8: Унікальних дефектів = FAIL CONFIRMED + FAIL REJECTED + BLOCKED = к-сть рядків таблиці дефектів", "derive": true},
+        {"id": "fr_bugs_total", "rule": "§6: «Усього» = к-сть рядків таблиці багів", "derive": true},
+        {"id": "fr_summary_sum", "rule": "§3/§4/§5: сума статус-рядків «Підсумку проходження» = «Усього перевірок»", "derive": true}
+      ],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "fr_na_signals_only_confirmed", "rule": "§7 «N/A-сигнали» містить лише N/A CONFIRMED (не N/A REJECTED)", "severity": "FAIL"},
+        {"id": "fr_optional_blocks", "rule": "опційні блоки §4/§5/§6/§7/§8 присутні лише за наявності даних; інакше опущені", "severity": "FAIL"},
+        {"id": "fr_header_sources", "rule": "шапка перелічує всі спожиті джерела, включно з «Аналіз дефектів», коли §8 є", "severity": "WARN"},
+        {"id": "fr_total_label", "rule": "рядок підсумку в §3/§4/§5 називається «Усього перевірок»", "severity": "WARN"}
+      ],
+      "notes": "Повністю похідний від upstream (DERIVE) — лінтер може згенерувати й звірити. Крос-звірка чисел із джерелами — у блоці chain. §3 вжив словник code-review, §4/§5 — runtime, §8 — defect."
+    },
+    "defect-analysis": {
+      "file_suffix": "defect-analysis",
+      "stage_index": 10,
+      "status_vocab": "defect",
+      "ids_produced": "D",
+      "uses_ids": ["TC", "REQ"],
+      "required_sections": ["## Результати:", "## Деталі дефектів:", "## Підсумок:"],
+      "conditional_sections": [],
+      "section_order": ["## Результати:", "## Деталі дефектів:", "## Підсумок:"],
+      "tables": [
+        {"in_section": "## Результати:", "columns": ["ID", "Знахідка", "Аспект / Поверхня", "Джерела", "Вердикт"], "id_column": "ID", "status_column": "Вердикт", "surface_column": "Аспект / Поверхня", "unique_id": true}
+      ],
+      "cards": {
+        "in_section": "## Деталі дефектів:",
+        "heading": "### <вердикт>: D-N — <назва>",
+        "required_fields": ["Очікування / відхилення", "Перевірка й докази"],
+        "note": "Шар/Природа, Умова прояву, Root cause — обовʼязкові лише для FAIL CONFIRMED; для FAIL REJECTED / BLOCKED можуть бути відсутні або «—» (семантика, не лінтер)"
+      },
+      "counts": [
+        {"id": "da_summary", "rule": "«Унікальних дефектів» = FAIL CONFIRMED + FAIL REJECTED + BLOCKED = к-сть рядків «Результати»", "derive": true}
+      ],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "da_id_grammar", "rule": "D-ID за граматикою D; унікальні", "severity": "FAIL"},
+        {"id": "da_scope_fail_family", "rule": "у scope лише FAIL-родина: code-review FAIL + RUNTIME + runtime FAIL/FAIL CONFIRMED/FAIL REJECTED/BLOCKED; N/A-родина/PASS/RUNTIME/Blocker — поза", "severity": "FAIL"},
+        {"id": "da_sources_traced", "rule": "кожен заявлений дефект трасований у колонці «Джерела» за своїм ID", "severity": "FAIL"},
+        {"id": "da_sources_not_contradict", "rule": "токени статусів у «Джерела» не суперечать upstream-артефактам (напр. статус code-review саме той, що в code-review)", "severity": "FAIL"},
+        {"id": "da_verdict_vocab", "rule": "«Вердикт» лише зі словника defect (FAIL CONFIRMED / FAIL REJECTED / BLOCKED)", "severity": "FAIL"}
+      ],
+      "notes": "Шапка: Тікет, Ревізія, Етапи в scope, Згенеровано. Відкинута альтернатива у FAIL CONFIRMED — семантика, не лінтер."
+    },
+    "coverage-critic": {
+      "file_suffix": "coverage-critic",
+      "stage_index": 11,
+      "status_vocab": null,
+      "ids_produced": null,
+      "uses_ids": ["REQ", "TC", "D"],
+      "aggregator": true,
+      "independent_of": ["final-report"],
+      "required_sections": ["## Підсумок аудиту:", "## Матриця покриття фічі (RTM):", "## Аудит по вимогах:"],
+      "conditional_sections": [
+        {"heading": "## Аудит по багах:", "appears_when": "є заявлені баги для аудиту"},
+        {"heading": "## Помилки агента:", "appears_when": "є доведені помилки агента (вердикт REJECTED)"},
+        {"heading": "## Незакриті перевірки:", "appears_when": "є UNVERIFIED / NOT EXECUTED / BLOCKED перевірки"}
+      ],
+      "section_order": ["## Підсумок аудиту:", "## Матриця покриття фічі (RTM):", "## Аудит по багах:", "## Аудит по вимогах:", "## Помилки агента:", "## Незакриті перевірки:"],
+      "enums": {
+        "Покриття": ["FULL", "PARTIAL", "GAP", "UNVERIFIED"],
+        "Результат_аудиту": ["PASS", "FAIL", "INCOMPLETE"],
+        "Вердикт_рядка": ["CONFIRMED", "REJECTED", "UNVERIFIED", "NOT EXECUTED"]
+      },
+      "tables": [
+        {"in_section": "## Матриця покриття фічі (RTM):", "columns": ["REQ", "Суть вимоги", "Грумінг", "Чекліст", "Тест-кейси", "Code-review", "Backend", "Web", "Покриття"], "id_column": "REQ", "status_column": "Покриття", "surface_column": null, "unique_id": true},
+        {"in_section": "### Підсумок покриття:", "columns": ["Вердикт", "Вимог"], "id_column": null, "status_column": "Вердикт", "surface_column": null},
+        {"in_section": "## Аудит по багах:", "columns": ["Баг", "REQ / аспект", "Ланцюг виявлення", "Заявлено агентами", "Дефект (критик)", "Доказ"], "id_column": "Баг", "status_column": "Дефект (критик)", "surface_column": null},
+        {"in_section": "## Аудит по вимогах:", "columns": ["Етап", "Source ID / аспект", "Належна дія", "Заявлено агентом", "Перевірка критика та доказ", "Вердикт"], "id_column": null, "status_column": "Вердикт", "surface_column": null, "note": "одна таблиця на кожну REQ (### REQ-...)"},
+        {"in_section": "## Помилки агента:", "columns": ["#", "Знахідка", "Джерело", "Зачеплені етапи", "Підстава"], "id_column": "#", "status_column": null, "surface_column": null},
+        {"in_section": "## Незакриті перевірки:", "columns": ["REQ / аспект", "Етап", "Стан", "Впливає на результат", "Причина", "Що зробити для завершення"], "id_column": null, "status_column": "Стан", "surface_column": null}
+      ],
+      "cards": null,
+      "counts": [
+        {"id": "cc_coverage_sum", "rule": "«Підсумок покриття»: FULL+PARTIAL+GAP+UNVERIFIED = «Усього» = к-сть рядків RTM", "derive": true},
+        {"id": "cc_feature_pct", "rule": "Покриття фічі% = (FULL+PARTIAL)/(усього − обґрунтований GAP − UNVERIFIED)", "derive": true},
+        {"id": "cc_quality_pct", "rule": "Якість покриття% = FULL/(FULL+PARTIAL)", "derive": true},
+        {"id": "cc_agent_errors", "rule": "«Помилки агента» N = к-сть рядків таблиці = к-сть вердиктів REJECTED", "derive": true},
+        {"id": "cc_bug_audit_upper", "rule": "к-сть у «Аудит по багах» ≤ сирих upstream FAIL/FAIL CONFIRMED і = defect-identities", "derive": true}
+      ],
+      "self_report_blocks": [],
+      "checks": [
+        {"id": "cc_rtm_every_req", "rule": "кожна вимога з requirements має рядок у RTM; зайвий рядок на REQ поза вимогами = WARN", "severity": "FAIL"},
+        {"id": "cc_coverage_vocab", "rule": "колонка «Покриття» лише FULL/PARTIAL/GAP/UNVERIFIED", "severity": "FAIL"},
+        {"id": "cc_verdict_ceiling", "rule": "вердикт рядка не кращий за стелю з іконок клітинок (🔴→≤GAP; 🟡→≤PARTIAL; лише 🟢/— → до FULL)", "severity": "FAIL"},
+        {"id": "cc_audit_result_vocab", "rule": "«Результат аудиту» лише PASS/FAIL/INCOMPLETE", "severity": "FAIL"},
+        {"id": "cc_defect_applicability", "rule": "заявлена застосовність defect-analysis узгоджена з наявністю upstream-знахідок дефектного роду", "severity": "WARN"}
+      ],
+      "notes": "Шапка: Тікет, Бранча, Первинні джерела, Артефакти в scope, Недоступні джерела, Згенеровано. Незалежний від final-report — звіряється з сирими артефактами. «Помилки агента» — таблиця з колонкою # (без F-префікса)."
+    }
+  },
+
+  "chain": {
+    "id_flow": [
+      {"id": "req_minted_in_requirements", "rule": "REQ-ID створюються в requirements-grooming; checklist/test-cases/code-review/coverage-critic лише вживають наявні, нових не створюють", "severity": "FAIL"},
+      {"id": "req_full_coverage_checklist", "rule": "кожен REQ з requirements присутній у checklist; жоден пункт checklist не посилається на неіснуючий REQ (сирота)", "severity": "FAIL"},
+      {"id": "tc_minted_in_test_cases", "rule": "TC-ID створюються в qa-test-cases; жоден downstream TC не існує без походження в test-cases (сирота)", "severity": "FAIL"},
+      {"id": "tc_set_equality_code_review", "rule": "множина TC+структурних у code-review «Результати» = множині в test-cases (жоден не зник, жоден не додано)", "severity": "FAIL"},
+      {"id": "runtime_routing_by_surface", "rule": "кожен RUNTIME-аспект code-review зʼявляється в backend (backend-теги) або web ([UI]) за своїм surface; нічого не загублено й не задубльовано", "severity": "FAIL"},
+      {"id": "d_minted_in_defect", "rule": "D-ID створюються в defect-analysis; final-report §8 і coverage-critic «Аудит по багах» посилаються на ті самі D-ID без вигаданих", "severity": "FAIL"},
+      {"id": "rtm_row_per_req", "rule": "coverage-critic RTM має рівно один рядок на кожен REQ з requirements; зайвий рядок на REQ поза requirements = WARN", "severity": "FAIL"}
+    ],
+    "status_routing": [
+      {"id": "cr_pass_closed", "rule": "code-review PASS закрито — у runtime не йде", "severity": "FAIL"},
+      {"id": "cr_runtime_to_execution", "rule": "code-review RUNTIME / FAIL + RUNTIME / N/A + RUNTIME → backend (backend-теги) або web ([UI]) за surface", "severity": "FAIL"},
+      {"id": "cr_blocker_not_runtime", "rule": "code-review Blocker у runtime НЕ передається (повертається людині)", "severity": "FAIL"},
+      {"id": "need_browser_backend_to_web", "rule": "backend NEED BROWSER → web (handoff); web відновлює первинний тригер, не трактує NEED BROWSER як первинний статус", "severity": "FAIL"},
+      {"id": "fail_family_to_bugs_and_defect", "rule": "backend/web FAIL / FAIL CONFIRMED → final-report §6 (баги) і в scope defect-analysis", "severity": "FAIL"},
+      {"id": "na_rejected_stays_row", "rule": "backend/web N/A CONFIRMED → final-report §7 «N/A-сигнали»; N/A REJECTED / FAIL REJECTED лишаються рядками (не §6/§7), у defect-analysis — як докази", "severity": "FAIL"},
+      {"id": "defect_verdicts_to_aggregators", "rule": "defect-analysis вердикти → final-report §8 і coverage-critic «Аудит по багах» без переоцінки", "severity": "FAIL"}
+    ],
+    "count_reconciliation": [
+      {"id": "req_count_consistent", "rule": "к-сть REQ: requirements = checklist «Усього вимог» = final-report §1 «Усього вимог» = coverage-critic RTM рядків = critic «Підсумок покриття» Усього", "severity": "FAIL", "derive": true},
+      {"id": "coverage_buckets_match", "rule": "checklist «Підсумок покриття» = final-report §1 бакети (поколонково)", "severity": "FAIL", "derive": true},
+      {"id": "tc_summary_match", "rule": "test-cases «Підсумок» = final-report §2", "severity": "FAIL", "derive": true},
+      {"id": "cr_summary_match", "rule": "code-review «Підсумок проходження» = final-report §3 (дослівно, зокрема нульові)", "severity": "FAIL", "derive": true},
+      {"id": "runtime_summary_match", "rule": "backend «Підсумок» = final-report §4; web «Підсумок» = final-report §5", "severity": "FAIL", "derive": true},
+      {"id": "defect_summary_match", "rule": "defect-analysis «Підсумок» = final-report §8 лічильники та рядки", "severity": "FAIL", "derive": true},
+      {"id": "bugs_derivation", "rule": "final-report §6 «Усього» = к-сть унікальних FAIL / FAIL CONFIRMED аспектів із code-review/backend/web (дедуп за ID+поверхнею)", "severity": "FAIL", "derive": true},
+      {"id": "critic_bug_audit_bound", "rule": "coverage-critic «Аудит по багах» = defect-identities і ≤ сирих upstream FAIL / FAIL CONFIRMED", "severity": "FAIL", "derive": true}
+    ],
+    "markers": [
+      {"id": "unreconciled_continuity", "rule": "маркер «⚠ неузгоджено» від requirements донесений у checklist, test-cases і code-review для відповідної вимоги/пунктів/TC", "severity": "WARN"}
+    ],
+    "cross_file": [
+      {"id": "ticket_key_consistent", "rule": "«Тікет» однаковий у всіх файлах прогону (будь-який ключ ABC-123; real-режим — реальний ключ, example — шаблонний токен)", "severity": "FAIL"},
+      {"id": "mandatory_inputs_present", "rule": "для етапу наявні потрібні upstream-файли (напр. code-review потребує test-cases); відсутній обовʼязковий вхід — лінтер повідомляє, не домислює", "severity": "FAIL"},
+      {"id": "latest_version_only", "rule": "лінтер працює з найновішою версією -vN кожного артефакту; старі версії не читає", "severity": "INFO"}
+    ]
+  }
+}
