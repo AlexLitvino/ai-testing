@@ -666,6 +666,46 @@ def _cc_extras(p, report):
 
 # ───────────────────────── диспет ─────────────────────────
 
+_CL_ATTENTION_STATES = {"## Частково покрито:": "Частково покрито", "## Не покрито:": "Не покрито"}
+
+
+def _cl_extras(p, report):
+    """«### Потребують уваги» = рівно вимоги з блоків «Частково покрито» / «Не покрито» зі збігом стану.
+    Повністю покриті вимоги (зокрема з «⚠ неузгоджено») у підтаблицю не потрапляють."""
+    name = "qa-checklist"
+    expected, block = {}, None
+    for s in p["sections"]:
+        if s.level == 2:
+            block = _CL_ATTENTION_STATES.get(s.title.strip())
+        elif s.level == 3 and block:
+            m = re.match(r"###\s+(REQ-\d+(?:\.\d+)*)\s*:", s.title)
+            if m:
+                expected[m.group(1)] = block
+    tabs = E.tables_in(p["sections"], "### Потребують уваги:")
+    actual = {}
+    if tabs:
+        H = tabs[0]["header"]
+        try:
+            ri, si = H.index("REQ"), H.index("Стан")
+        except ValueError:
+            return
+        for r in tabs[0]["rows"]:
+            if max(ri, si) < len(r):
+                actual[E.strip_md(r[ri])] = E.strip_md(r[si])
+    extra = sorted(set(actual) - set(expected))
+    missing = sorted(set(expected) - set(actual))
+    wrong = sorted(k for k in set(actual) & set(expected) if actual[k] != expected[k])
+    if extra:
+        report.fail(name, "checklist_attention_rows",
+                    f"«Потребують уваги» містить вимоги поза «Частково/Не покрито»: {extra[:8]}")
+    if missing:
+        report.fail(name, "checklist_attention_rows",
+                    f"«Потребують уваги» не містить вимог «Частково/Не покрито»: {missing[:8]}")
+    if wrong:
+        report.fail(name, "checklist_attention_rows",
+                    f"«Потребують уваги»: стан не збігається з блоком: {[(k, actual[k], expected[k]) for k in wrong[:8]]}")
+
+
 def validate_all(parsed, contract, mode, report):
     G = contract["globals"]
     for name, p in parsed.items():
@@ -693,6 +733,8 @@ def validate_all(parsed, contract, mode, report):
             _req_extras(p, spec, report)
         elif name == "pr-summary":
             _pr_extras(p, report)
+        elif name == "qa-checklist":
+            _cl_extras(p, report)
         elif name == "qa-test-cases":
             _tc_extras(p, G, report)
         elif name == "final-report":
