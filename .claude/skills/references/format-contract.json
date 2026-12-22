@@ -181,7 +181,18 @@
         {"id": "tc_id_grammar", "rule": "кожен TC за граматикою TC; унікальні; посилаються на наявні REQ", "severity": "FAIL"},
         {"id": "tc_primary_coverage", "rule": "кожна поведінкова REQ-N.M має primary TC; структурний пункт без TC лише в «Структурні пункти»", "severity": "FAIL"},
         {"id": "tc_surface_tag", "rule": "кожен TC і структурний пункт має рівно один валідний surface-тег", "severity": "FAIL"},
-        {"id": "tc_data_driven_min_sets", "rule": "data-driven TC має ≥2 набори", "severity": "FAIL"}
+        {"id": "tc_data_driven_min_sets", "rule": "data-driven TC має ≥2 набори", "severity": "FAIL"},
+        {"id": "tc_single_record", "rule": "кожен пункт записаний в одному місці: власний TC, рядок набору, маркер або структурний пункт — не двома способами й не в TC різних носіїв", "severity": "FAIL"},
+        {"id": "tc_marker_only_scenario", "rule": "маркер «Додатково покриває» — лише в сценарному TC; у data-driven TC пункт записується рядком набору", "severity": "FAIL"},
+        {"id": "tc_marker_tag_matches_carrier", "rule": "тег маркера «Додатково покриває» дорівнює тегу TC-носія", "severity": "FAIL"},
+        {"id": "tc_carrier_min_id", "rule": "носій TC — пункт групи (носій + маркери + колонка «Пункт») з найменшим REQ-ID", "severity": "FAIL"},
+        {"id": "tc_group_boundaries", "rule": "набори data-driven TC — з блоку носія; маркер — з тієї ж вимоги верхнього рівня (з іншого блоку — INFO для ручної перевірки винятку)", "severity": "FAIL"},
+        {"id": "tc_h3_form", "rule": "H3 — один пункт або діапазон: діапазон лише над data-driven TC, межі = мін/макс колонки «Пункт», пункти чекліста підряд без пропусків, фіксований хвіст; набори з кількох пунктів підряд під H3 з одним пунктом → FAIL", "severity": "FAIL"},
+        {"id": "tc_technique_name", "rule": "техніка — одна назва з переліку «Вибір техніки», без комбінацій", "severity": "FAIL"},
+        {"id": "tc_checklist_completeness", "rule": "усі пункти чекліста враховані в test-cases, і немає ID поза чеклістом (потрібен checklist у папці)", "severity": "FAIL"},
+        {"id": "tc_verbatim", "rule": "текст пункту в H3, маркері, рядку набору додатково покритого пункту й структурних пунктах збігається з чеклістом (без урахування markdown і ⚠)", "severity": "FAIL"},
+        {"id": "tc_precondition_terms", "rule": "у передумовах немає нешаблонних термінів («авторизований», «залогінений» тощо)", "severity": "WARN"},
+        {"id": "tc_postcondition_template", "rule": "кожне речення постумови відповідає шаблону з «Шаблони передумов і постумов» (шаблони можуть розширюватися — тому WARN)", "severity": "WARN"}
       ],
       "notes": "Структура секцій динамічна. «Підсумок тест-кейсів» — самозвіт; code-review його ігнорує як джерело."
     },

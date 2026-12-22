@@ -737,7 +737,232 @@ def validate_all(parsed, contract, mode, report):
             _cl_extras(p, report)
         elif name == "qa-test-cases":
             _tc_extras(p, G, report)
+            _tc_rules(p, parsed.get("qa-checklist"), report)
         elif name == "final-report":
             _fr_extras(p, report)
         elif name == "coverage-critic":
             _cc_extras(p, report)
+
+
+# ───────────────────────── qa-test-cases: правила групування й запису (пункти 1–6) ─────────────────────────
+
+_TC_RANGE_TAIL = "(інші пункти діапазону — див. «Набір тестових даних»)"
+_TC_TECHNIQUES = {"State Transition", "Decision Table", "Boundary Value Analysis",
+                  "Equivalence Partitioning", "Use Case", "Сценарна перевірка", "Pairwise"}
+_TC_PRE_FORBIDDEN = ["авторизован", "залогінен", "Тестове середовище;", "на сторінці звітів", "сторінка відкрита"]
+_TC_POST_TEMPLATES = [r"^Видалити .+, створені в TC\.$",
+                      r"^Після кожного набору видалити .+, створені набором\.$",
+                      r"^Повернути .+ до вихідного значення\.$"]
+_RID = r"REQ-\d+(?:\.\d+)*"
+
+
+def _rkey(rid):
+    return [int(x) for x in rid[4:].split(".")]
+
+
+def _parent(rid):
+    return rid.rsplit(".", 1)[0] if "." in rid else rid
+
+
+def _top(rid):
+    return rid.split(".")[0]
+
+
+def _norm(t):
+    t = t.replace("&lt;", "<").replace("&gt;", ">")
+    t = re.sub(r"\(</> необхідно замінити на кутові дужки\)", "", t)
+    t = t.replace("⚠ неузгоджено", "").replace("**", "").replace("`", "")
+    return re.sub(r"\s+", " ", t).strip().rstrip(".").strip()
+
+
+def _checklist_items(cl_p):
+    items = {}
+    for line in cl_p["text"].splitlines():
+        m = re.match(r"^\s*-\s*\[[ xX]\]\s*(" + _RID + r"):\s*(.*)$", line)
+        if m:
+            items[m.group(1)] = m.group(2)
+    return items
+
+
+def _parse_tc_structure(text):
+    """H3-блоки → TC → маркери/набори. Повертає список H3 і список структурних пунктів."""
+    lines = text.splitlines()
+    h3s, structural, cur3, curtc, in_struct = [], [], None, None, False
+    i = 0
+    while i < len(lines):
+        l = lines[i]
+        if l.startswith("## "):
+            in_struct = l.startswith("## Структурні пункти")
+            cur3 = curtc = None
+        elif in_struct:
+            m = re.match(r"^\s*-\s*\[[ xX]\]\s*(" + _RID + r")\s*(?:\[[^\]]+\])?\s*:\s*(.*)$", l)
+            if m:
+                structural.append((m.group(1), m.group(2)))
+        elif l.startswith("### "):
+            m = re.match(r"^###\s+(" + _RID + r")(?:–(" + _RID + r"))?:\s*(.*)$", l)
+            cur3 = {"line": l, "lo": m.group(1) if m else None, "hi": m.group(2) if m else None,
+                    "text": m.group(3) if m else "", "tcs": [], "tech": None}
+            h3s.append(cur3)
+            curtc = None
+        elif l.startswith("#### TC-") and cur3 is not None:
+            m = re.match(r"^####\s+TC-(" + _RID + r")\.(\d+)\s*(\[[^\]]+\])?", l)
+            curtc = {"id": l.split()[1].rstrip(":"), "carrier": m.group(1) if m else None,
+                     "tag": m.group(3) if m else None, "markers": [], "sets": [], "pre": [], "post": []}
+            cur3["tcs"].append(curtc)
+        elif l.startswith("#### Додатково покриває:") and curtc is not None:
+            m = re.match(r"^####\s+Додатково покриває:\s*(" + _RID + r")\s*(\[[^\]]+\])?\s*:?\s*(.*)$", l)
+            if m:
+                curtc["markers"].append((m.group(1), m.group(2), m.group(3)))
+        elif l.startswith("**Техніка:**") and cur3 is not None:
+            cur3["tech"] = l.split("**Техніка:**", 1)[1].strip()
+        elif l.startswith("**Передумова:**") and curtc is not None:
+            curtc["pre"].append(l.split("**Передумова:**", 1)[1].strip())
+        elif l.startswith("**Постумова:**") and curtc is not None:
+            curtc["post"].append(l.split("**Постумова:**", 1)[1].strip())
+        elif re.match(r"^\s*\*\*Набір тестових даних:?\*\*", l) and curtc is not None:
+            tbs = E.parse_tables(lines[i:i + 60])
+            if tbs and "Пункт" in tbs[0]["header"]:
+                hd = tbs[0]["header"]
+                pj = hd.index("Пункт")
+                cj = hd.index("Клас / межа / правило") if "Клас / межа / правило" in hd else None
+                for rr in tbs[0]["rows"]:
+                    ids = re.findall(_RID, E.strip_md(rr[pj])) if pj < len(rr) else []
+                    cls = rr[cj] if cj is not None and cj < len(rr) else ""
+                    for rid in ids:
+                        curtc["sets"].append((rid, cls))
+        i += 1
+    return h3s, structural
+
+
+def _tc_rules(p, cl_p, report):
+    A = "qa-test-cases"
+    h3s, structural = _parse_tc_structure(p["text"])
+    cl = _checklist_items(cl_p) if cl_p else None
+
+    # облік: де кожен пункт записано
+    own, records = set(), {}           # records: rid -> list of (спосіб, TC)
+    for h in h3s:
+        for tc in h["tcs"]:
+            if tc["carrier"]:
+                own.add(tc["carrier"])
+    # одиниця обліку — носій: TC одного пункту на різних поверхнях (.1 [API], .2 [DB]) можуть мати ті самі набори
+    for h in h3s:
+        for tc in h["tcs"]:
+            for rid, _t, _x in tc["markers"]:
+                rec = ("маркер", tc["carrier"])
+                if rec not in records.setdefault(rid, []):
+                    records[rid].append(rec)
+            for rid, _c in tc["sets"]:
+                rec = ("набір", tc["carrier"])
+                if rid != tc["carrier"] and rec not in records.setdefault(rid, []):
+                    records[rid].append(rec)
+    records = {k: v for k, v in records.items() if v}
+
+    # 1. tc_single_record — пункт записано лише в одному місці
+    for rid, recs in sorted(records.items(), key=lambda kv: _rkey(kv[0])):
+        if rid in own:
+            report.fail(A, "tc_single_record", f"{rid} має власний TC і ще записаний як {recs[0][0]} у TC пункту {recs[0][1]}")
+        elif len(recs) > 1:
+            report.fail(A, "tc_single_record", f"{rid} записано в кількох місцях (спосіб, носій): {recs}")
+    for rid, _t in structural:
+        if rid in own or rid in records:
+            report.fail(A, "tc_single_record", f"структурний пункт {rid} також має TC або запис у TC")
+
+    for h in h3s:
+        # 2. tc_technique_name
+        if h["tcs"] and h["tech"] not in _TC_TECHNIQUES:
+            report.fail(A, "tc_technique_name", f"«{h['line'][:50]}»: техніка «{h['tech']}» не з переліку (одна назва, без комбінацій)")
+        if not h["lo"]:
+            report.fail(A, "tc_h3_form", f"невалідний H3: «{h['line'][:60]}»")
+            continue
+        dd_items = sorted({rid for tc in h["tcs"] for rid, _c in tc["sets"]}, key=_rkey)
+        has_dd = any(tc["sets"] for tc in h["tcs"])
+
+        for tc in h["tcs"]:
+            group = {tc["carrier"]} | {r for r, _t, _x in tc["markers"]} | {r for r, _c in tc["sets"]}
+            group.discard(None)
+            # 3. tc_marker_tag_matches_carrier
+            for rid, tag, _x in tc["markers"]:
+                if tag != tc["tag"]:
+                    report.fail(A, "tc_marker_tag_matches_carrier", f"{tc['id']} {tc['tag']}: маркер {rid} має тег {tag}")
+            # 4. tc_marker_only_scenario
+            if tc["markers"] and tc["sets"]:
+                report.fail(A, "tc_marker_only_scenario", f"{tc['id']}: маркер «Додатково покриває» у data-driven TC (пункт — лише рядком набору)")
+            # 5. tc_carrier_min_id
+            if tc["carrier"] and group and min(group, key=_rkey) != tc["carrier"]:
+                report.fail(A, "tc_carrier_min_id", f"{tc['id']}: носій {tc['carrier']}, а найменший ID групи — {min(group, key=_rkey)}")
+            # 6. tc_group_boundaries
+            if tc["carrier"]:
+                for rid, _c in tc["sets"]:
+                    if _parent(rid) != _parent(tc["carrier"]):
+                        report.fail(A, "tc_group_boundaries", f"{tc['id']}: набір {rid} з іншого блоку ({_parent(rid)} ≠ {_parent(tc['carrier'])})")
+                for rid, _t, _x in tc["markers"]:
+                    if _top(rid) != _top(tc["carrier"]):
+                        report.fail(A, "tc_group_boundaries", f"{tc['id']}: маркер {rid} з іншої вимоги верхнього рівня")
+                    elif _parent(rid) != _parent(tc["carrier"]):
+                        report.info(A, "tc_group_boundaries", f"{tc['id']}: маркер {rid} з іншого блоку тієї ж вимоги — перевір виняток (та сама дія й дані)")
+            # 11. tc_precondition_terms / tc_postcondition_template
+            for pre in tc["pre"]:
+                bad = [w for w in _TC_PRE_FORBIDDEN if w in pre]
+                if bad:
+                    report.warn(A, "tc_precondition_terms", f"{tc['id']}: нешаблонні формулювання в передумові: {bad}")
+            for post in tc["post"]:
+                for sent in re.split(r"(?<=\.)\s+(?=[А-ЯІЇЄҐA-Z])", post):
+                    if not any(re.match(t, sent.strip()) for t in _TC_POST_TEMPLATES):
+                        report.warn(A, "tc_postcondition_template", f"{tc['id']}: постумова не за шаблоном: «{sent.strip()[:70]}»")
+
+        # 7. tc_h3_form — діапазон vs один пункт
+        if h["hi"]:
+            if not has_dd:
+                report.fail(A, "tc_h3_form", f"{h['lo']}–{h['hi']}: діапазон без data-driven TC")
+            elif dd_items and (h["lo"] != dd_items[0] or h["hi"] != dd_items[-1]):
+                report.fail(A, "tc_h3_form", f"{h['lo']}–{h['hi']}: межі не збігаються з колонкою «Пункт» ({dd_items[0]}–{dd_items[-1]})")
+            if not h["text"].rstrip().endswith(_TC_RANGE_TAIL):
+                report.fail(A, "tc_h3_form", f"{h['lo']}–{h['hi']}: немає фіксованого хвоста «{_TC_RANGE_TAIL}»")
+            if cl:
+                ordered = sorted(cl, key=_rkey)
+                if h["lo"] in cl and h["hi"] in cl:
+                    span = ordered[ordered.index(h["lo"]):ordered.index(h["hi"]) + 1]
+                    gap = [r for r in span if r not in dd_items]
+                    if gap:
+                        report.fail(A, "tc_h3_form", f"{h['lo']}–{h['hi']}: у діапазоні є пункти поза набором {gap} — потрібен H3 з одним пунктом")
+        elif len(dd_items) > 1 and cl:
+            ordered = sorted(cl, key=_rkey)
+            if dd_items[0] in cl and dd_items[-1] in cl:
+                span = ordered[ordered.index(dd_items[0]):ordered.index(dd_items[-1]) + 1]
+                if all(r in dd_items for r in span):
+                    report.fail(A, "tc_h3_form", f"{h['lo']}: набори покривають {dd_items[0]}–{dd_items[-1]} підряд — потрібен діапазон")
+
+    if not cl:
+        report.info(A, "tc_vs_checklist", "checklist не знайдено — перевірки повноти й дослівності пропущено")
+        return
+
+    # 8. tc_checklist_completeness
+    accounted = own | set(records) | {r for r, _t in structural}
+    missing = sorted(set(cl) - accounted, key=_rkey)
+    extra = sorted(accounted - set(cl), key=_rkey)
+    if missing:
+        report.fail(A, "tc_checklist_completeness", f"пункти чекліста не враховані: {missing[:12]}")
+    if extra:
+        report.fail(A, "tc_checklist_completeness", f"ID, яких немає в чеклісті: {extra[:12]}")
+
+    # 9. tc_verbatim — точний текст пунктів
+    def cmp(rid, got, where):
+        if rid in cl and _norm(got) != _norm(cl[rid]):
+            report.fail(A, "tc_verbatim", f"{rid} ({where}): текст не збігається з чеклістом: «{_norm(got)[:60]}»")
+    for h in h3s:
+        if h["lo"]:
+            txt = h["text"]
+            if h["hi"]:
+                txt = txt.replace(_TC_RANGE_TAIL, "")
+            cmp(h["lo"], txt, "H3")
+        for tc in h["tcs"]:
+            for rid, _t, txt in tc["markers"]:
+                cmp(rid, txt, "маркер")
+            done = set()
+            for rid, cls in tc["sets"]:
+                if rid != tc["carrier"] and rid not in done:
+                    done.add(rid)
+                    cmp(rid, cls, f"набір {tc['id']}")
+    for rid, txt in structural:
+        cmp(rid, txt, "структурний")
