@@ -559,7 +559,7 @@ def _tc_extras(p, G, report):
     lines = text.splitlines()
     set_reqs = set()
     for i, l in enumerate(lines):
-        if "Набір тестових даних" in l:
+        if re.match(r"^\s*\*\*Набір тестових даних:?\*\*", l):
             tbs = E.parse_tables(lines[i:i + 25])
             if tbs and len(tbs[0]["rows"]) < 2:
                 report.fail("qa-test-cases", "tc_data_driven_min_sets", "data-driven набір має <2 рядків")
