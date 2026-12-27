@@ -10,7 +10,7 @@ PR: `<URL Git-провайдера твого інстансу>/pull/318`
 
 | Файл | Категорія | Що змінено |
 |------|-----------|-----------|
-| modules/reports/reports.constants.js | конфіг/константи | Додано `PRO_MONTHLY_EXPORT_LIMIT = 20` (місячний ліміт експортів для Pro) і `EXPORT_LIMIT_MESSAGE = 'Monthly export limit reached'`; обидві константи додано до `module.exports`. |
+| modules/reports/reports.constants.js | конфіг (константи) | Додано `PRO_MONTHLY_EXPORT_LIMIT = 20` (місячний ліміт експортів для Pro) і `EXPORT_LIMIT_MESSAGE = 'Monthly export limit reached'`; обидві константи додано до `module.exports`. |
 | modules/reports/reports.service.js | сервіс/бізнес-логіка | Додано функцію `exportReport({ userId, format })`: через `isActiveSubscription` перевіряє активну підписку (інакше повертає `{ failed, reason: 'subscription_required' }`); для тарифу Pro перевірка ліміту `PRO_MONTHLY_EXPORT_LIMIT` розташована після виклику запуску експорту і повертає `{ failed, reason: 'limit_reached' }`, для Enterprise ліміт не застосовується; після успішного експорту викликає `incrementMonthlyExportCount(userId)`. Повертає `{ ok: true, fileKey }` або об'єкт відмови. На гілці вичерпаного ліміту (`limit_reached`) викликає `auditLog.write({ event: 'limit_reached', userId })`. Функція експортована з модуля. |
 | modules/reports/reports.controller.js | API/контролер | У хендлері `POST /api/reports/export` розгалужено результат `exportReport`: `subscription_required` → `403 Subscription required`; `limit_reached` → відповідь із текстом `EXPORT_LIMIT_MESSAGE` без запуску експорту; інші помилки сервісу загорнуто в generic-відповідь. |
 | modules/reports/reports.test.js | тест | Новий файл, 12 тестів на `exportReport` та хендлер експорту: межа 20/21 для Pro, Enterprise без ліміту, `403` без підписки, інкремент лічильника, приховування сирих помилок. |
@@ -25,7 +25,7 @@ PR: `<URL Git-провайдера твого інстансу>/pull/318`
 
 | Файл | Категорія | Що змінено |
 |------|-----------|-----------|
-| models/User.js | модель (Mongoose schema) | Додано два поля до схеми: `monthly_export_count` (Number, default 0) і `monthly_export_period` (String, формат `YYYY-MM`, default null) — облік кількості експортів за поточний календарний місяць. |
+| models/User.js | модель/тип (Mongoose schema) | Додано два поля до схеми: `monthly_export_count` (Number, default 0) і `monthly_export_period` (String, формат `YYYY-MM`, default null) — облік кількості експортів за поточний календарний місяць. |
 
 ### Frontend — кнопка та підказка
 
