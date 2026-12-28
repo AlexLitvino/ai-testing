@@ -11,6 +11,8 @@ import lint_engine as E
 
 _REQ = r"(?<!-)REQ-\d+(?:\.\d+)*"
 _TC = r"TC-REQ-\d+(?:\.\d+)+"
+# ID самого структурного пункту — лише на початку рядка списку; згадки в тексті («Покриває також REQ-…») не рахуються
+_STRUCT_ITEM = r"(?m)^\s*[-*]\s+(?:\[[ xX]\]\s+)?(" + _REQ + r")"
 
 
 def _num(s):
@@ -89,7 +91,7 @@ def check_chain(parsed, contract, report):
     if "qa-test-cases" in parsed and "code-review" in parsed:
         tc = parsed["qa-test-cases"]
         tcs = set(re.findall(r"(?m)^####\s+(" + _TC + r")", tc["text"]))
-        struct = set(re.findall(_REQ, _section_body(tc, "## Структурні пункти:")))
+        struct = set(re.findall(_STRUCT_ITEM, _section_body(tc, "## Структурні пункти:")))
         universe = tcs | struct
         cr = set(_col_ids(parsed["code-review"]["sections"], "## Результати:", "ID"))
         missing = universe - cr
