@@ -139,7 +139,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 
 - **Код:** `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingRequest.cs:5-21 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Program.cs:14-17 @ 80200fe`
 - **Очікувано:** код відповіді `201`; `ownerId` документа дорівнює ідентифікатору користувача сесії (A).
-- **Фактично:** `CreateBookingRequest` не має поля `ownerId`, а `JsonUnmappedMemberHandling.Disallow` (на класі та глобально в `Program.cs:14-17`) відхиляє будь-яке невідоме поле незалежно від його значення. Запит відхиляється з `400` до виклику сервісу, документ не створюється.
+- **Фактично:** `CreateBookingRequest` не має поля `ownerId`, а `JsonUnmappedMemberHandling.Disallow` (на класі та глобально в `Program.cs:14-17`) відхиляє будь-яке невідоме поле незалежно від його значення. Запит відхиляється з `400` до виклику сервісу, документ не створюється. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 
 ### FAIL + RUNTIME: TC-REQ-17.3.1.1 [API] — Одночасні запити на один слот: відповіді
 
@@ -151,7 +151,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 
 - **Код:** `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingStore.cs:46-62 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:64-94 @ 80200fe`
 - **Очікувано:** у `bookings` рівно один `Confirmed`-документ кімнати R на цей інтервал.
-- **Фактично:** перевірка перетину та вставка не атомарні, унікального обмеження в БД немає, тому можливі два `Confirmed`-документи на той самий інтервал. Гонка залежить від таймінгу: у runtime потрібні повторні спроби.
+- **Фактично:** перевірка перетину та вставка не атомарні, унікального обмеження в БД немає, тому можливі два `Confirmed`-документи на той самий інтервал. Гонка залежить від таймінгу: у runtime потрібні повторні спроби. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 
 ### FAIL + RUNTIME: TC-REQ-18.1.1.1 [API] — Одночасні запити на межі ліміту: відповіді
 
@@ -163,7 +163,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 
 - **Код:** `backend/Neovercity.RoomBooking.Api/appsettings.json:25 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingOptions.cs:23 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:53-62 @ 80200fe`
 - **Очікувано:** після двох одночасних запитів у користувача A рівно 5 активних confirmed-бронювань.
-- **Фактично:** `ActiveBookingLimit` = 3 (`appsettings.json:25`, `BookingOptions.cs:23`), а перевірка — `activeCount >= ActiveBookingLimit`. Обидва запити відхиляються, у БД лишається 4 документи. Захисту від паралельного перевищення ліміту також немає: підрахунок і вставка не атомарні.
+- **Фактично:** `ActiveBookingLimit` = 3 (`appsettings.json:25`, `BookingOptions.cs:23`), а перевірка — `activeCount >= ActiveBookingLimit`. Обидва запити відхиляються, у БД лишається 4 документи. Захисту від паралельного перевищення ліміту також немає: підрахунок і вставка не атомарні. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 
 ### FAIL + RUNTIME: TC-REQ-18.2.1 [API] — Ліміт активних бронювань
 
@@ -282,7 +282,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 ### RUNTIME: TC-REQ-6.1.1.1 [API] — Заголовок `Location` і модель у відповіді `201`
 
 - **Перевірено по коду:** `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingFeatureExtensions.cs:73 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingResponse.cs:3-38 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:75-95 @ 80200fe` — `Location` будується з `booking.Id`; `BookingResponse` має всі 16 полів, `_id` немає, поля скасування — `null`; відповідь створюється з того самого об’єкта, що вставляється в БД. Це охоплює REQ-6.2.1, REQ-6.2.2, REQ-6.4.1, REQ-6.4.2 і REQ-6.6.
-- **Чому статичного аналізу недостатньо:** код відповіді та тіло формуються під час виконання HTTP-запиту; статично доведено лише гілку коду. Ризик для REQ-6.6: відповідь бере `CreatedAt`/`UpdatedAt` з пам’яті з точністю до 100 нс, а BSON Date зберігає мілісекунди. Якщо серверний час не зафіксовано на цілій мілісекунді, значення розійдуться в дробовій частині.
+- **Чому статичного аналізу недостатньо:** код відповіді та тіло формуються під час виконання HTTP-запиту; статично доведено лише гілку коду. Ризик для REQ-6.6: відповідь бере `CreatedAt`/`UpdatedAt` з пам’яті з точністю до 100 нс, а BSON Date зберігає мілісекунди. Якщо серверний час не зафіксовано на цілій мілісекунді, значення розійдуться в дробовій частині. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 - **Перевірити в runtime:** `201`, `Location` = `/api/bookings/{id}`, склад полів і `null` за кроками 3–4; значення відповіді = значення документа (крок 5), окремо порівняти `createdAt` і `updatedAt`.
 
 ### RUNTIME: TC-REQ-6.3.1.1 [API] — `startAt`/`endAt` у відповіді — UTC ISO-8601
@@ -348,7 +348,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 ### RUNTIME: TC-REQ-10.1.1.2 [DB] — Внутрішні пробіли `title` збережено в документі
 
 - **Перевірено по коду:** `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingCreateValidation.cs:155,168 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:79 @ 80200fe` — у документ записується обрізане значення зі збереженими внутрішніми пробілами.
-- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту.
+- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 - **Перевірити в runtime:** `title` документа = `"Sprint   planning"`.
 
 ### RUNTIME: TC-REQ-10.2.1.1 [API] — Максимальна довжина `title` `⚠ неузгоджено`
@@ -378,7 +378,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 ### RUNTIME: TC-REQ-11.2.1.1 [DB] — Порожній `description` зберігається як `null`
 
 - **Перевірено по коду:** `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingCreateValidation.cs:177-186 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:80 @ 80200fe` — порожній, пробільний і `null` опис нормалізується до `null`.
-- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту.
+- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 - **Перевірити в runtime:** D1–D3: опис документа = `null`.
 
 ### RUNTIME: TC-REQ-11.3.1.1 [API] — HTML і Markdown в описі у відповіді без змін
@@ -390,7 +390,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 ### RUNTIME: TC-REQ-11.3.1.2 [DB] — HTML і Markdown в описі у документі без змін
 
 - **Перевірено по коду:** `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingCreateValidation.cs:182-194 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:80 @ 80200fe` — у документ записується текст без перетворень.
-- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту.
+- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 - **Перевірити в runtime:** D1 і D2: опис документа без змін.
 
 ### RUNTIME: TC-REQ-12.1.1.1 [API] — `attendeeCount` нижче мінімуму
@@ -432,7 +432,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 ### RUNTIME: TC-REQ-13.2.1.2 [DB] — Літній час: UTC у документі
 
 - **Перевірено по коду:** `backend/Neovercity.RoomBooking.Api/Infrastructure/Time/OfficeTime.cs:40-48 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:82-83 @ 80200fe` — у документ записуються UTC-значення з урахуванням літнього часу.
-- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Код бере час із `TimeProvider.System`; засобу керувати серверним часом у прочитаному коді немає, його має забезпечити середовище.
+- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Код бере час із `TimeProvider.System`; засобу керувати серверним часом у прочитаному коді немає, його має забезпечити середовище. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 - **Перевірити в runtime:** у документі `2030-07-02T08:00:00Z` і `2030-07-02T09:00:00Z`.
 
 ### RUNTIME: TC-REQ-13.4.1.1 [API] — Неправильний формат або неіснуючі дата/час
@@ -444,7 +444,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 ### RUNTIME: TC-REQ-13.5.1 [DB] — Часовий пояс пристрою не впливає на збережений час
 
 - **Перевірено по коду:** `frontend/src/features/bookings/CreateBookingModal.tsx:105-113 @ 80200fe` + `frontend/src/features/bookings/officeFormat.ts:30-32 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Infrastructure/Time/OfficeTime.cs:40-48 @ 80200fe` — форма надсилає дату й час рядками без конвертації в пояс пристрою; у UTC їх переводить сервер.
-- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту.
+- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 - **Перевірити в runtime:** за поясу `America/New_York` у документі `2030-11-06T09:00:00Z` і `2030-11-06T10:00:00Z`.
 
 ### RUNTIME: TC-REQ-14.1.1.1 [API] — Час не вирівняний на крок 15 хвилин
@@ -540,7 +540,7 @@ PR Summary: `RB-13-pr-summary-v10.md`
 ### RUNTIME: TC-REQ-19.1.1.1 [DB] — Документ створеного бронювання
 
 - **Перевірено по коду:** `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingDocument.cs:5-39 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:74-94 @ 80200fe` — `Id` — серверний GUID; `OwnerId` із сесії; `TimeZone`, `Status`, `Version`, `CancelledAt` задані, `CreatedAt` і `UpdatedAt` однакові; дати мають тип `DateTime`; виконується одна вставка. Це охоплює REQ-19.2.1, REQ-19.5.1, REQ-19.6.1, REQ-19.7.1, REQ-19.8.1, REQ-19.9.1, REQ-19.10.1 і REQ-19.12.
-- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. У прочитаному коді немає camelCase-конвенції чи `BsonElement`, тож у БД очікуються імена `_id`, `OwnerId`, `TimeZone`, `Status`, `StartAt` тощо, а не `id`, `ownerId`, `timeZone` з тест-кейса. Чи є це розбіжністю, має вирішити людина; для запитів до БД слід брати фактичні імена.
+- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 - **Перевірити в runtime:** N+1 документ; значення полів і типи BSON Date за кроками 3–6.
 
 ### RUNTIME: TC-REQ-19.11.1.1 [DB] — Відхилений запит не записує документа
@@ -678,13 +678,13 @@ PR Summary: `RB-13-pr-summary-v10.md`
 ### RUNTIME: TC-REQ-24.1.2 [DB] — Вільний текст із HTML або операторами у документі без змін
 
 - **Перевірено по коду:** `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingCreateValidation.cs:155-168,182-194 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:79-80 @ 80200fe` — у документ значення потрапляють як звичайні рядки через типізовану модель.
-- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту.
+- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 - **Перевірити в runtime:** D1–D3: значення в документі без змін.
 
 ### RUNTIME: TC-REQ-27.1.1.1 [DB] — Приклад із тікета: збережені значення
 
 - **Перевірено по коду:** `backend/Neovercity.RoomBooking.Api/Features/Bookings/BookingCreateValidation.cs:155 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Infrastructure/Time/OfficeTime.cs:40-48 @ 80200fe` + `backend/Neovercity.RoomBooking.Api/Features/Bookings/CreateBookingService.cs:79-83 @ 80200fe` — назва обрізається, час конвертується в UTC.
-- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Код бере час із `TimeProvider.System`; засобу керувати серверним часом у прочитаному коді немає, його має забезпечити середовище.
+- **Чому статичного аналізу недостатньо:** фактичний стан колекції `bookings` видно лише після виконання запиту. Код бере час із `TimeProvider.System`; засобу керувати серверним часом у прочитаному коді немає, його має забезпечити середовище. Поля в БД мають імена з властивостей C# (`_id`, `OwnerId`, `RoomId`, `Title`, `StartAt`, `Status` тощо), бо camelCase-конвенції чи `BsonElement` у прочитаному коді немає; шукати їх треба саме так.
 - **Перевірити в runtime:** `title` = `"Planning meeting"`, `startAt` = `2030-11-05T09:00:00Z`, `endAt` = `2030-11-05T10:00:00Z`.
 
 ### RUNTIME: TC-REQ-27.3.1 [API] — Приклад із тікета: успішне створення
