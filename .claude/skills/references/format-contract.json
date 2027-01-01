@@ -258,7 +258,8 @@
         {"id": "cr_fail_na_carry_runtime", "rule": "голий FAIL або N/A без RUNTIME у «Результати» заборонено (правило 7)", "severity": "FAIL"},
         {"id": "cr_blocker_not_blocked", "rule": "статус пишеться Blocker, не BLOCKED", "severity": "FAIL"},
         {"id": "cr_surface_tag_each_row", "rule": "кожен рядок має ≥1 валідний surface-тег; відсутній/пошкоджений → Blocker, без fallback на [UI]", "severity": "FAIL"},
-        {"id": "cr_card_per_finding", "rule": "на кожен FAIL/RUNTIME/N/A є картка з полями за статусом; PASS/Blocker без карток; порядок FAIL→RUNTIME→N/A", "severity": "FAIL"}
+        {"id": "cr_card_per_finding", "rule": "на кожен FAIL/RUNTIME/N/A є картка з полями за статусом; PASS/Blocker без карток; порядок FAIL→RUNTIME→N/A", "severity": "FAIL"},
+        {"id": "cr_openapi_env_note", "rule": "пункт про OpenAPI/Scalar/Swagger у доказі або картці вказує, в якому середовищі доступна специфікація, або що обмеження немає (правило 4)", "severity": "WARN"}
       ],
       "notes": "Шапка: Тікет, Тест-кейси, PR Summary, Код, Згенеровано. Вхід — множина TC+структурних із test-cases."
     },

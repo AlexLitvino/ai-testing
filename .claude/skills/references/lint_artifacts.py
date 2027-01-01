@@ -367,6 +367,20 @@ def _cr_extras(p, G, report):
             toks = re.findall(r"TC-REQ-\d+(?:\.\d+)+|REQ-\d+(?:\.\d+)*", E.strip_md(r[idi]) if idi < len(r) else "")
             if toks and toks[0] not in card_ids:
                 report.fail("code-review", "cr_card_per_finding", f"нема картки для {toks[0]} (статус {st})")
+    # cr_openapi_env_note: пункт про OpenAPI/Scalar/Swagger згадує середовище у доказі або картці (правило 4)
+    ni = h.index("Назва / пункт") if "Назва / пункт" in h else None
+    ei = h.index("Доказ у коді") if "Доказ у коді" in h else None
+    for r in tab["rows"]:
+        if ni is None or ei is None or max(idi, ni, ei) >= len(r):
+            continue
+        if not re.search(r"OpenAPI|Scalar|Swagger", r[ni], re.I):
+            continue
+        rid = E.strip_md(r[idi])
+        card = " ".join("\n".join(c.body) for c in E.child_sections(secs, "## Знахідки:")
+                        if re.search(r"(?<![\w-])" + re.escape(rid) + r"(?![\d.])", c.title))
+        if not re.search(r"Development|середовищ", r[ei] + " " + card, re.I):
+            report.warn("code-review", "cr_openapi_env_note",
+                        f"{rid}: вкажи середовище, в якому доступна специфікація, або що обмеження немає")
 
 
 def _runtime_extras(name, p, G, report, backend):
