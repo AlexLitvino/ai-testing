@@ -258,7 +258,8 @@
         {"id": "cr_fail_na_carry_runtime", "rule": "голий FAIL або N/A без RUNTIME у «Результати» заборонено (правило 7)", "severity": "FAIL"},
         {"id": "cr_blocker_not_blocked", "rule": "статус пишеться Blocker, не BLOCKED", "severity": "FAIL"},
         {"id": "cr_surface_tag_each_row", "rule": "кожен рядок має ≥1 валідний surface-тег; відсутній/пошкоджений → Blocker, без fallback на [UI]", "severity": "FAIL"},
-        {"id": "cr_card_per_finding", "rule": "на кожен FAIL/RUNTIME/N/A є картка з полями за статусом; PASS/Blocker без карток; порядок FAIL→RUNTIME→N/A", "severity": "FAIL"}
+        {"id": "cr_card_per_finding", "rule": "на кожен FAIL/RUNTIME/N/A є картка з полями за статусом; PASS/Blocker без карток; порядок FAIL→RUNTIME→N/A", "severity": "FAIL"},
+        {"id": "cr_openapi_env_note", "rule": "пункт про OpenAPI/Scalar/Swagger у доказі або картці вказує, в якому середовищі доступна специфікація, або що обмеження немає (правило 4)", "severity": "WARN"}
       ],
       "notes": "Шапка: Тікет, Тест-кейси, PR Summary, Код, Згенеровано. Вхід — множина TC+структурних із test-cases."
     },
@@ -457,6 +458,7 @@
       {"id": "req_full_coverage_checklist", "rule": "кожен REQ з requirements присутній у checklist; жоден пункт checklist не посилається на неіснуючий REQ (сирота)", "severity": "FAIL"},
       {"id": "tc_minted_in_test_cases", "rule": "TC-ID створюються в qa-test-cases; жоден downstream TC не існує без походження в test-cases (сирота)", "severity": "FAIL"},
       {"id": "tc_set_equality_code_review", "rule": "множина TC+структурних у code-review «Результати» = множині в test-cases (жоден не зник, жоден не додано)", "severity": "FAIL"},
+      {"id": "cr_markers_verbatim", "rule": "кожен маркер «Додатково покриває: <ID> [тег]» із test-cases є дослівно в рядку того самого TC у code-review «Результати»; префікс повторюється біля кожного ID, перелік ID через кому — FAIL", "severity": "FAIL"},
       {"id": "runtime_routing_by_surface", "rule": "кожен RUNTIME-аспект code-review зʼявляється в backend (backend-теги) або web ([UI]) за своїм surface; нічого не загублено й не задубльовано", "severity": "FAIL"},
       {"id": "d_minted_in_defect", "rule": "D-ID створюються в defect-analysis; final-report §8 і coverage-critic «Аудит по багах» посилаються на ті самі D-ID без вигаданих", "severity": "FAIL"},
       {"id": "rtm_row_per_req", "rule": "coverage-critic RTM має рівно один рядок на кожен REQ з requirements; зайвий рядок на REQ поза requirements = WARN", "severity": "FAIL"}
