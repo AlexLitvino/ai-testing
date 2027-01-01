@@ -457,6 +457,7 @@
       {"id": "req_full_coverage_checklist", "rule": "кожен REQ з requirements присутній у checklist; жоден пункт checklist не посилається на неіснуючий REQ (сирота)", "severity": "FAIL"},
       {"id": "tc_minted_in_test_cases", "rule": "TC-ID створюються в qa-test-cases; жоден downstream TC не існує без походження в test-cases (сирота)", "severity": "FAIL"},
       {"id": "tc_set_equality_code_review", "rule": "множина TC+структурних у code-review «Результати» = множині в test-cases (жоден не зник, жоден не додано)", "severity": "FAIL"},
+      {"id": "cr_markers_verbatim", "rule": "кожен маркер «Додатково покриває: <ID> [тег]» із test-cases є дослівно в рядку того самого TC у code-review «Результати»; префікс повторюється біля кожного ID, перелік ID через кому — FAIL", "severity": "FAIL"},
       {"id": "runtime_routing_by_surface", "rule": "кожен RUNTIME-аспект code-review зʼявляється в backend (backend-теги) або web ([UI]) за своїм surface; нічого не загублено й не задубльовано", "severity": "FAIL"},
       {"id": "d_minted_in_defect", "rule": "D-ID створюються в defect-analysis; final-report §8 і coverage-critic «Аудит по багах» посилаються на ті самі D-ID без вигаданих", "severity": "FAIL"},
       {"id": "rtm_row_per_req", "rule": "coverage-critic RTM має рівно один рядок на кожен REQ з requirements; зайвий рядок на REQ поза requirements = WARN", "severity": "FAIL"}

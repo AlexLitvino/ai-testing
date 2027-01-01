@@ -84,6 +84,33 @@ def _summary_map(p, heading, value_header):
     return out
 
 
+def _check_markers_verbatim(tc, cr, report):
+    """Кожен маркер «Додатково покриває: <ID> [тег]» із TC — дослівно, зі своїм префіксом, у рядку того ж TC."""
+    markers, cur = {}, None
+    for line in tc["text"].splitlines():
+        m = re.match(r"^####\s+(" + _TC + r")", line)
+        if m:
+            cur = m.group(1)
+            continue
+        m = re.match(r"^####\s+(Додатково покриває:\s*" + _REQ + r"(?:\s*\[[^\]]+\])?)", line)
+        if m and cur:
+            markers.setdefault(cur, []).append(re.sub(r"\s+", " ", m.group(1)))
+    tabs = E.tables_in(cr["sections"], "## Результати:")
+    if not tabs or not {"ID", "Назва / пункт"} <= set(tabs[0]["header"]):
+        return
+    h = tabs[0]["header"]
+    idi, ni = h.index("ID"), h.index("Назва / пункт")
+    for r in tabs[0]["rows"]:
+        if max(idi, ni) >= len(r):
+            continue
+        tid = _id_first(E.strip_md(r[idi]))
+        cell = re.sub(r"\s+", " ", E.strip_md(r[ni]))
+        miss = [k for k in markers.get(tid, []) if not re.search(re.escape(k) + r"(?![\d.])", cell)]
+        if miss:
+            report.fail("chain", "cr_markers_verbatim",
+                        f"{tid}: у code-review немає дослівного маркера (префікс потрібен біля кожного ID): {miss}")
+
+
 def check_chain(parsed, contract, report):
     A = "chain"
 
@@ -100,6 +127,7 @@ def check_chain(parsed, contract, report):
             report.fail(A, "tc_set_equality", f"у code-review бракує з test-cases: {sorted(missing)[:8]}")
         if extra:
             report.fail(A, "tc_set_equality", f"у code-review зайві ID (нема в test-cases): {sorted(extra)[:8]}")
+        _check_markers_verbatim(tc, parsed["code-review"], report)
 
     # ── id_flow: сироти/покриття REQ у checklist ──
     # checklist нумерує атомарні перевірки дрібніше (REQ-N.M), тож інваріант —

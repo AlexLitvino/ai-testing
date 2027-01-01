@@ -19,7 +19,7 @@ PR Summary: `<PROJECT_KEY>-1234-pr-summary.md`
 | TC-REQ-7.1.1   | Ендпоінт експорту без підписки повертає 403                                                         | RUNTIME        | [API]        | `modules/reports/reports.controller.js:19 @ e4f9c21`                                                    |
 | TC-REQ-7.2.1   | Сира 403 не показується користувачу на сторінці                                                     | RUNTIME        | [UI]         | `modules/reports/reports.controller.js:27 @ e4f9c21 — помилка загорнута в generic-відповідь`            |
 | TC-REQ-8.1.1   | Активність кнопки для trial і paid                                                                  | RUNTIME        | [UI]         | `src/components/reports/ExportButton.jsx:30 + modules/subscription/subscription.service.js:7 @ e4f9c21` |
-| TC-REQ-10.1.1  | Інкремент лічильника експортів у БД                                                                 | RUNTIME        | [DB]         | `modules/reports/reports.service.js:55 @ e4f9c21`                                                       |
+| TC-REQ-10.1.1  | Інкремент лічильника експортів у БД · Додатково покриває: REQ-10.2 [DB] · Додатково покриває: REQ-10.3 [DB] | RUNTIME        | [DB]         | `modules/reports/reports.service.js:55 @ e4f9c21`                                                       |
 | TC-REQ-11.1.1  | Експорт у форматі CSV                                                                               | FAIL + RUNTIME | [API]        | `reports.service.js / reports.controller.js @ e4f9c21 — обробки format=csv немає, завжди PDF; CSV-вимога не виконана`      |
 | TC-REQ-12.1.1  | Скидання лічильника на початку місяця                                                               | N/A + RUNTIME  | [DB]         | `у перевіреному коді немає явної процедури місячного скидання @ e4f9c21`                                |
 | TC-REQ-13.1.1  | Аудит-запис про досягнення ліміту                                                                   | RUNTIME        | [Logs]       | `modules/reports/reports.service.js — auditLog.write('limit_reached') @ e4f9c21`                        |
@@ -82,7 +82,7 @@ PR Summary: `<PROJECT_KEY>-1234-pr-summary.md`
 
 - **Перевірено по коду:** `modules/reports/reports.service.js:55` @ `e4f9c21` — після успішного експорту виклик `incrementMonthlyExportCount(userId)`; поля `monthly_export_count` / `monthly_export_period` у `models/User.js`.
 - **Чому статичного аналізу недостатньо:** реальне збереження транзакції в БД читанням коду не підтверджується.
-- **Перевірити в runtime:** після успішного експорту значення лічильника за поточний місяць у БД дорівнює `N+1`.
+- **Перевірити в runtime:** після успішного експорту значення лічильника за поточний місяць у БД дорівнює `N+1`; `monthly_export_period` відповідає поточному місяцю (`REQ-10.2`); лічильники інших користувачів не змінилися (`REQ-10.3`).
 
 ### RUNTIME: TC-REQ-13.1.1 [Logs] — Аудит-запис про досягнення ліміту
 
